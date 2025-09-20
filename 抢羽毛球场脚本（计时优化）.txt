@@ -1,0 +1,66 @@
+#NoEnv ; 推荐用于性能和与未来版本的兼容性
+#SingleInstance, Force
+
+; ==============================================================================
+; ---                           配置区                                     ---
+; ==============================================================================
+TargetYear   := 2025
+TargetMonth  := 9
+TargetDay    := 20
+ClickHour    := 11   ; 目标小时 (24小时制) 
+ClickMinute  := 09   ; 目标分钟 - 您可以自行修改
+ClickSecond  := 0    ; 目标秒
+
+; ==============================================================================
+; ---                       核心脚本逻辑 (已修正)                             ---
+; ==============================================================================
+
+; 1. 将本脚本的系统进程优先级提升为“高”
+Process, Priority, , High
+
+; 2. 【修正】使用更健壮的方法组合成完整的目标时间戳
+TargetMonth_Padded := SubStr("00" . TargetMonth, -1)
+TargetDay_Padded   := SubStr("00" . TargetDay, -1)
+ClickHour_Padded   := SubStr("00" . ClickHour, -1)
+Minute_Padded      := SubStr("00" . ClickMinute, -1)
+Second_Padded      := SubStr("00" . ClickSecond, -1)
+TargetTime := TargetYear . TargetMonth_Padded . TargetDay_Padded . ClickHour_Padded . Minute_Padded . Second_Padded
+
+; 3. 初始时间检查
+if (A_Now >= TargetTime)
+{
+    MsgBox, 48, 错误, 目标时间已过或无效，脚本将退出。`n目标时间: %TargetTime%`n当前时间: %A_Now%
+    ExitApp
+}
+
+; 4. 弹窗确认
+FormatTime, TargetTimeFormatted, %TargetTime%, yyyy-MM-dd HH:mm:ss
+MsgBox, 64, 终极精度定时点击任务已启动, 脚本将以高资源模式运行，在 %TargetTimeFormatted% 准时点击。`n`n警告：在到达目标时间前，本脚本会持续占用一个CPU核心。
+
+; 5. 核心：高精度“忙等待”循环
+Loop
+{
+    if (A_Now >= TargetTime)
+    {
+        ; 【新增】检测到时间到达，立即记录“开始时间戳”
+        StartTime := A_TickCount
+        break
+    }
+    Sleep, -1
+}
+
+; 6. 时间到，立即执行点击
+Click
+
+; 【新增】点击后，立即记录“结束时间戳”和精确的系统时间
+EndTime := A_TickCount
+FormatTime, ActualClickTime, , yyyy-MM-dd HH:mm:ss
+ActualClickTime := ActualClickTime . "." . A_MSec ; 附加毫秒，得到更精确的时间
+
+; 【新增】计算延迟 (单位：毫秒)
+Latency := EndTime - StartTime
+
+; 7. 任务完成后提示并恢复正常优先级
+MsgBox, 64, 任务完成, 已在指定时间执行鼠标点击。`n`n目标时间: %TargetTimeFormatted%`n实际点击时间: %ActualClickTime%`n`n【脚本延迟】: %Latency% 毫秒
+Process, Priority, , Normal
+ExitApp
